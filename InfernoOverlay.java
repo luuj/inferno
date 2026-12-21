@@ -35,10 +35,6 @@ class InfernoOverlay extends Overlay
 		{
 			renderHealers(graphics);
 		}
-		if (config.zukLava() && !plugin.lavaBalls.isEmpty())
-		{
-			renderLava(graphics);
-		}
 		if (config.meleerDigTimer() && !plugin.meleerDigs.isEmpty())
 		{
 			renderDigTimers(graphics);
@@ -71,11 +67,15 @@ class InfernoOverlay extends Overlay
 		return null;
 	}
 
-	/** On the ground under each meleer: ticks until it digs. */
+	/** Just under each meleer's attack counter: ticks until it digs. */
 	private void renderDigTimers(Graphics2D graphics)
 	{
 		Font oldFont = graphics.getFont();
-		graphics.setFont(config.font().getFont().deriveFont(12f));
+		// Just below the big attack counter's text: its descent, plus this text's own height
+		Font small = config.font().getFont().deriveFont(12f);
+		int counterHeight = graphics.getFontMetrics(config.font().getFont()).getDescent()
+			+ graphics.getFontMetrics(small).getAscent();
+		graphics.setFont(small);
 		for (net.runelite.api.NPC npc : plugin.meleerDigs.keySet())
 		{
 			int ticks = plugin.getDigTicks(npc);
@@ -84,8 +84,11 @@ class InfernoOverlay extends Overlay
 				continue;
 			}
 			String text = Integer.toString(ticks);
-			// On the ground at its centre, well below the attack counter over its head
-			Point textLoc = net.runelite.api.Perspective.getCanvasTextLocation(client, graphics, npc.getLocalLocation(), text, 0);
+			// Right under where its attack counter is drawn, on screen: the ground under it can line up with
+			// its head when the camera looks down from above
+			Point counterLoc = npc.getCanvasTextLocation(graphics, text, config.textZ());
+			Point textLoc = counterLoc == null ? null
+				: new Point(counterLoc.getX(), counterLoc.getY() + counterHeight + 2);
 			if (textLoc != null)
 			{
 				// Orange: exact (its first dig). Yellow: the earliest it can dig after a reset (40-60)
@@ -158,82 +161,6 @@ class InfernoOverlay extends Overlay
 				OverlayUtil.renderPolygon(graphics, poly, c,
 					new java.awt.Color(c.getRed(), c.getGreen(), c.getBlue(), 40), new java.awt.BasicStroke(2));
 			}
-		}
-	}
-
-	/**
-	 * Zuk healers' lava balls: the tiles of their 3x3 on your row only (the one you walk along, nearest
-	 * Zuk), each with the ticks until it's next hit; a second, later hit on the tile behind it.
-	 */
-	private void renderLava(Graphics2D graphics)
-	{
-		net.runelite.api.WorldView wv = client.getTopLevelWorldView();
-		net.runelite.api.Player me = client.getLocalPlayer();
-		if (wv == null || me == null)
-		{
-			return;
-		}
-		net.runelite.api.coords.WorldPoint mine = me.getWorldLocation();
-		Font oldFont = graphics.getFont();
-		// Small: there are a lot of balls
-		graphics.setFont(config.font().getFont().deriveFont(12f));
-		// Each tile on your row a ball will hit: the landing ticks of the balls hitting it (at most 2
-		// different ones in the logs). The soonest is shown on the tile; a later one on the tile right
-		// behind it (one row further from Zuk), so neither hides the other.
-		java.util.Map<Integer, java.util.TreeSet<Integer>> tiles = new java.util.HashMap<>();
-		for (net.runelite.api.coords.WorldPoint target : plugin.lavaBalls.keySet())
-		{
-			int ticks = plugin.getLavaTicks(target);
-			if (ticks <= 0 || target.getPlane() != mine.getPlane() || Math.abs(target.getY() - mine.getY()) > 1)
-			{
-				continue;
-			}
-			for (int dx = -1; dx <= 1; dx++)
-			{
-				tiles.computeIfAbsent(target.getX() + dx, k -> new java.util.TreeSet<>()).add(ticks);
-			}
-		}
-		// Which way is "behind": away from Zuk
-		int behindDy = -1;
-		for (net.runelite.api.NPC npc : wv.npcs())
-		{
-			if (npc != null && "TzKal-Zuk".equalsIgnoreCase(npc.getName()))
-			{
-				behindDy = npc.getWorldLocation().getY() > mine.getY() ? -1 : 1;
-				break;
-			}
-		}
-		for (java.util.Map.Entry<Integer, java.util.TreeSet<Integer>> tile : tiles.entrySet())
-		{
-			renderLavaTile(graphics, wv, tile.getKey(), mine.getY(), mine.getPlane(), tile.getValue().first());
-			if (tile.getValue().size() > 1)
-			{
-				renderLavaTile(graphics, wv, tile.getKey(), mine.getY() + behindDy, mine.getPlane(), tile.getValue().last());
-			}
-		}
-		graphics.setFont(oldFont);
-	}
-
-	private void renderLavaTile(Graphics2D graphics, net.runelite.api.WorldView wv, int x, int y, int plane, int ticks)
-	{
-		net.runelite.api.coords.LocalPoint lp = net.runelite.api.coords.LocalPoint.fromWorld(wv,
-			new net.runelite.api.coords.WorldPoint(x, y, plane));
-		if (lp == null)
-		{
-			return;
-		}
-		java.awt.Polygon poly = net.runelite.api.Perspective.getCanvasTilePoly(client, lp);
-		if (poly != null)
-		{
-			OverlayUtil.renderPolygon(graphics, poly, new java.awt.Color(255, 0, 0, 115),
-				new java.awt.Color(255, 0, 0, 40), new java.awt.BasicStroke(1));
-		}
-		String text = Integer.toString(ticks);
-		Point textLoc = net.runelite.api.Perspective.getCanvasTextLocation(client, graphics, lp, text, 0);
-		if (textLoc != null)
-		{
-			// 1: the tick it hits (3 ticks after the throw, 5 of 5 in the logs)
-			OverlayUtil.renderTextLocation(graphics, textLoc, text, ticks == 1 ? java.awt.Color.YELLOW : java.awt.Color.WHITE);
 		}
 	}
 }

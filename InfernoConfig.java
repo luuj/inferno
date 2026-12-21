@@ -79,16 +79,43 @@ public interface InfernoConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "zukLava",
-		name = "Zuk healer lava",
-		description = "Mark where tagged Zuk healers' lava balls will land, with a countdown, on the row you're "
-			+ "standing on only (each ball hits the 3x3 around where it lands)",
+		keyName = "hotkeyReminder",
+		name = "Hotkey reminder",
+		description = "In the Inferno, a box above the chat box with the icon of what the AHK's 5, 6, t and 7 hotkeys "
+			+ "switch you to (crossed out if it isn't in your inventory); each lights up when its click lands",
 		position = 5,
 		section = countersSection
 	)
-	default boolean zukLava()
+	default boolean hotkeyReminder()
 	{
 		return true;
+	}
+
+	@ConfigItem(
+		keyName = "hotkeyMarkers",
+		name = "AHK hotkey markers",
+		description = "In the Inferno, small squares in the corners of the inventory slots the AHK's 5, 6, t and 7 "
+			+ "hotkeys should click (t top-left, 6 top-right, 5 bottom-left, 7 bottom-right; coloured by item), "
+			+ "which the script reads",
+		position = 6,
+		section = countersSection
+	)
+	default boolean hotkeyMarkers()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "hotkeyDebug",
+		name = "Debug: hotkeys anywhere",
+		description = "For testing: show the hotkey reminder and markers outside the Inferno too, so the AHK's "
+			+ "hotkeys work anywhere",
+		position = 7,
+		section = countersSection
+	)
+	default boolean hotkeyDebug()
+	{
+		return false;
 	}
 
 	@Alpha

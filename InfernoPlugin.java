@@ -16,13 +16,17 @@ import net.runelite.api.Player;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.AnimationChanged;
+import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.gameval.AnimationID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
@@ -57,7 +61,9 @@ public class InfernoPlugin extends Plugin
 
 	private enum Style
 	{
-		MAGIC, RANGED, MELEE
+		MAGIC, RANGED, MELEE,
+		// Decided later: a blob picks its next style when it reads your prayer
+		UNKNOWN
 	}
 
 	/** One attack: the monster's name, its animation, its attack speed and what kind of attack it is. */
@@ -86,8 +92,11 @@ public class InfernoPlugin extends Plugin
 	static
 	{
 		rule("Jal-MejRah", 7578, 3, Style.RANGED);
-		rule("Jal-Ak", 7581, JAL_AK_ATTACK_TICKS, Style.RANGED);
-		rule("Jal-Ak", 7583, JAL_AK_ATTACK_TICKS, Style.MAGIC);
+		// 7581 is its magic attack, 7583 its ranged (302 of 302 in the logs: it uses the style you weren't
+		// praying 3 ticks before). Its next style isn't known until its next read, so the counter stays
+		// white until JalAkTracker colours it.
+		rule("Jal-Ak", 7581, JAL_AK_ATTACK_TICKS, Style.UNKNOWN);
+		rule("Jal-Ak", 7583, JAL_AK_ATTACK_TICKS, Style.UNKNOWN);
 		rule("Jal-Ak", 7582, 9, Style.MELEE);
 		rule("Jal-AkRek-Mej", 7581, 4, Style.MAGIC);
 		rule("Jal-AkRek-Xil", 7583, 4, Style.RANGED);
@@ -152,6 +161,20 @@ public class InfernoPlugin extends Plugin
 	private WaveTimerOverlay waveTimerOverlay;
 
 	@Inject
+	private HotkeyReminderOverlay hotkeyReminderOverlay;
+
+	@Inject
+	private SetMarkerOverlay setMarkerOverlay;
+
+	@Inject
+	private ItemManager itemManager;
+
+	/** Equip clicks the game hasn't confirmed yet. */
+	GearPrediction gearPrediction;
+	/** What the AHK's 5, 6 and t should click, for the markers and the reminder. */
+	HotkeyPlan hotkeyPlan;
+
+	@Inject
 	private InfernoConfig config;
 
 	final Map<NPC, NpcInfo> npcInfos = new HashMap<>();
@@ -171,14 +194,6 @@ public class InfernoPlugin extends Plugin
 	 * at Zuk while healing, at the ground around you once tagged. false = healing, true = tagged.
 	 */
 	final Map<NPC, Boolean> zukHealers = new HashMap<>();
-
-	/**
-	 * Lava balls from tagged Zuk healers: each hits the 3x3 around where it lands (5 of 5 within a tile hit,
-	 * 0 of 14 two tiles away, in the logs), 3 ticks after it's thrown. Landing tile -> landing tick.
-	 */
-	final Map<net.runelite.api.coords.WorldPoint, Integer> lavaBalls = new HashMap<>();
-	private final java.util.Set<net.runelite.api.Projectile> seenLava =
-		java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 	private static final int ZUK_HEALER_PROJECTILE = 660;
 
 	private int wave;
@@ -202,10 +217,14 @@ public class InfernoPlugin extends Plugin
 	protected void startUp()
 	{
 		jalAk = new JalAkTracker(client, config, npcInfos);
-		logger = new InfernoLogger(client, npcInfos);
+		logger = new InfernoLogger(client, npcInfos, jalAk.readCheck);
 		reset();
 		overlayManager.add(overlay);
 		overlayManager.add(waveTimerOverlay);
+		overlayManager.add(hotkeyReminderOverlay);
+		overlayManager.add(setMarkerOverlay);
+		gearPrediction = new GearPrediction(client, itemManager);
+		hotkeyPlan = new HotkeyPlan(client, itemManager, gearPrediction);
 	}
 
 	@Override
@@ -214,13 +233,70 @@ public class InfernoPlugin extends Plugin
 		reset();
 		overlayManager.remove(overlay);
 		overlayManager.remove(waveTimerOverlay);
+		overlayManager.remove(hotkeyReminderOverlay);
+		overlayManager.remove(setMarkerOverlay);
+		gearPrediction = null;
+		hotkeyPlan = null;
+	}
+
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		if (gearPrediction == null)
+		{
+			return;
+		}
+		int itemId = event.getItemId();
+		if (itemId <= 0 && event.getWidget() != null)
+		{
+			itemId = event.getWidget().getItemId();
+		}
+		// The inventory slot clicked: the item widget's index among the inventory's children
+		int slot = event.getWidget() != null ? event.getWidget().getIndex() : -1;
+		// Before the prediction: the hotkey check uses the markers as they were when you clicked
+		if (hotkeyPlan != null)
+		{
+			hotkeyPlan.onEquipClick(event.getMenuOption(), slot);
+		}
+		gearPrediction.onEquipClick(event.getMenuOption(), itemId, slot);
+	}
+
+	@Subscribe
+	public void onBeforeRender(BeforeRender event)
+	{
+		// Once a frame, so the markers and reminder always match what's on screen
+		if (hotkeyPlan != null && hotkeysActive() && (config.hotkeyMarkers() || config.hotkeyReminder()))
+		{
+			hotkeyPlan.update();
+		}
+	}
+
+	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged event)
+	{
+		// Worn equipment or inventory: the game has handled the clicks from before this tick
+		if ((event.getContainerId() == 94 || event.getContainerId() == 93) && gearPrediction != null)
+		{
+			gearPrediction.onContainerChanged();
+		}
+	}
+
+	/** Whether you're in the Inferno. */
+	boolean inInferno()
+	{
+		return logger != null && logger.inInferno();
+	}
+
+	/** Whether the hotkey reminder and markers run: in the Inferno, or anywhere with the debug setting on. */
+	boolean hotkeysActive()
+	{
+		return inInferno() || config.hotkeyDebug();
 	}
 
 	private void reset()
 	{
 		npcInfos.clear();
 		meleerSpawns.clear();
-		lavaBalls.clear();
 		zukHealers.clear();
 		meleerDigs.clear();
 		meleerDigEarliest.clear();
@@ -270,8 +346,6 @@ public class InfernoPlugin extends Plugin
 			}
 		}
 
-		int tick = client.getTickCount();
-		lavaBalls.values().removeIf(land -> land < tick);
 		jalAk.endTick();
 		logger.onTick();
 	}
@@ -398,18 +472,6 @@ public class InfernoPlugin extends Plugin
 		return npc.getHealthRatio() == 0;
 	}
 
-	/** Ticks until this lava ball lands (3..1, 1 on the tick it lands), or 0 once it has. */
-	int getLavaTicks(net.runelite.api.coords.WorldPoint target)
-	{
-		Integer land = lavaBalls.get(target);
-		if (land == null)
-		{
-			return 0;
-		}
-		int left = land - client.getTickCount() + 1;
-		return left >= 1 && left <= 3 ? left : 0;
-	}
-
 	/** Ticks until the next wave spawns (7..1, 1 on the tick it spawns), or 0. */
 	int getNextWaveTicks()
 	{
@@ -454,6 +516,8 @@ public class InfernoPlugin extends Plugin
 				return config.rangedColor();
 			case MELEE:
 				return config.meleeColor();
+			case UNKNOWN:
+				return Color.WHITE;
 			default:
 				return config.magicColor();
 		}
@@ -494,13 +558,6 @@ public class InfernoPlugin extends Plugin
 	{
 		net.runelite.api.Projectile p = event.getProjectile();
 		logger.onProjectile(p);
-		if (p.getId() == ZUK_HEALER_PROJECTILE && p.getTargetActor() == null && p.getTargetPoint() != null
-			&& seenLava.add(p))
-		{
-			// A lava ball at the ground: lands when the projectile ends (30 client cycles a tick)
-			int land = client.getTickCount() + Math.round(p.getRemainingCycles() / 30f);
-			lavaBalls.put(p.getTargetPoint(), land);
-		}
 		if (p.getId() == ZUK_HEALER_PROJECTILE && p.getSourcePoint() != null)
 		{
 			// Which healer: the one standing where it came from

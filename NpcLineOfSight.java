@@ -17,7 +17,11 @@ final class NpcLineOfSight {
      * This matches the pre-2024 check the OpenOSRS Inferno plugin was built against.
      */
     static boolean hasLos(WorldView worldView, NPC npc, WorldPoint target) {
-        WorldArea npcArea = npc.getWorldArea();
+        return hasLos(worldView, npc.getWorldArea(), target);
+    }
+
+    /** The same, from the NPC's tiles at some other time (e.g. last tick). */
+    static boolean hasLos(WorldView worldView, WorldArea npcArea, WorldPoint target) {
         if (target == null || npcArea == null || npcArea.getPlane() != target.getPlane()) {
             return false;
         }
@@ -67,11 +71,11 @@ final class NpcLineOfSight {
     }
 
     static boolean inRange(NPC npc, WorldPoint target, int range) {
-        if (target == null) {
-            return false;
-        }
-        WorldArea npcArea = npc.getWorldArea();
-        return npcArea != null && npcArea.distanceTo(target) <= range;
+        return inRange(npc.getWorldArea(), target, range);
+    }
+
+    static boolean inRange(WorldArea npcArea, WorldPoint target, int range) {
+        return target != null && npcArea != null && npcArea.distanceTo(target) <= range;
     }
 
     static boolean canAttack(WorldView worldView, NPC npc, WorldPoint target, int range) {

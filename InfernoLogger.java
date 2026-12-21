@@ -14,9 +14,8 @@ import net.runelite.api.WorldView;
 import net.runelite.api.coords.WorldPoint;
 
 /**
- * Temporary logger: [IN t<tick>] lines in client.log, now only for the big blob (animations, line of sight drawn
- * several ways, counters, projectiles) and the Jad/Zuk healers (what they target, their projectiles, where
- * you stand while Zuk's are up), plus your prayer, hits on you and the wave messages.
+ * Temporary logger: [IN t<tick>] lines in client.log, now only for the big blob (Jal-Ak): its spawns,
+ * animations, line of sight drawn several ways each tick, counter and projectiles, plus your prayer.
  */
 @Slf4j
 class InfernoLogger
@@ -34,10 +33,13 @@ class InfernoLogger
 	private final Set<Projectile> seenProjectiles = java.util.Collections.newSetFromMap(new WeakHashMap<>());
 	private HeadIcon lastPrayer;
 
-	InfernoLogger(Client client, Map<NPC, NpcInfo> npcInfos)
+	private final Map<NPC, String> blobReads;
+
+	InfernoLogger(Client client, Map<NPC, NpcInfo> npcInfos, Map<NPC, String> blobReads)
 	{
 		this.client = client;
 		this.npcInfos = npcInfos;
+		this.blobReads = blobReads;
 	}
 
 	static boolean isInferno(NPC npc)
@@ -45,8 +47,8 @@ class InfernoLogger
 		return npc.getName() != null && NAMES.contains(npc.getName().toLowerCase());
 	}
 
-	/** Still logged: the big blob (to refine its counter) and the Jad/Zuk healers. */
-	private static final Set<String> TRACKED = Set.of("jal-ak", "yt-hurkot", "jal-mejjak");
+	/** Still logged: the big blob only (to settle its line of sight). */
+	private static final Set<String> TRACKED = Set.of("jal-ak");
 
 	private static boolean tracked(NPC npc)
 	{
@@ -154,15 +156,6 @@ class InfernoLogger
 			return;
 		}
 		WorldPoint mine = me.getWorldLocation();
-		// While Zuk's healers are up: where you stand every tick, to measure their lava balls' splash
-		for (NPC npc : wv.npcs())
-		{
-			if (npc != null && "jal-mejjak".equalsIgnoreCase(npc.getName()))
-			{
-				log.info("[IN t{}] me at {}", tick(), mine);
-				break;
-			}
-		}
 		for (NPC npc : wv.npcs())
 		{
 			if (npc == null || !isInferno(npc))
@@ -185,12 +178,12 @@ class InfernoLogger
 					+ " dist-sw " + npc.getWorldLocation().distanceTo2D(mine)
 					+ " dist " + npc.getWorldArea().distanceTo(mine) + " counter "
 					+ (info == null ? 0 : info.ticks) + (info != null && info.awaitingAttack ? " (from los)" : "")
-					+ " at " + npc.getWorldLocation();
-			}
-			else if (name.equals("jal-mejjak") || name.equals("yt-hurkot"))
-			{
-				state = "interacting " + (npc.getInteracting() == null ? null
-					: npc.getInteracting() == me ? "me" : npc.getInteracting().getName()) + " anim " + npc.getAnimation();
+					+ " at " + npc.getWorldLocation() + " me " + mine
+					// Whether it's targeting you, and its idle/walk pose: to tell a blob walking to attack
+					// you from one just repositioning
+					+ " target " + (npc.getInteracting() == null ? null : npc.getInteracting() == me ? "me" : npc.getInteracting().getName())
+					+ " pose " + npc.getPoseAnimation()
+					+ " read " + blobReads.get(npc);
 			}
 			else
 			{
@@ -210,7 +203,7 @@ class InfernoLogger
 			return;
 		}
 		Actor src = p.getSourceActor();
-		if (p.getId() != 660 && !(src instanceof NPC && tracked((NPC) src)))
+		if (!(src instanceof NPC && tracked((NPC) src)))
 		{
 			return;
 		}
@@ -223,24 +216,13 @@ class InfernoLogger
 
 	void onHitsplat(Actor actor, int amount, int type)
 	{
-		if (!inInferno())
-		{
-			return;
-		}
-		if (actor == client.getLocalPlayer())
-		{
-			log.info("[IN t{}] hit on me {} type {} prayer {}", tick(), amount, type, prayer());
-		}
-
+		// No longer logged
 	}
 
 	/** Game messages, for the wave number ("Wave: 67"). */
 	void onGameMessage(String message)
 	{
-		if (inInferno())
-		{
-			log.info("[IN t{}] message {}", tick(), message);
-		}
+		// No longer logged
 	}
 
 	void onGraphicsObject(int id, WorldPoint at)
