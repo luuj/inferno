@@ -161,7 +161,17 @@ class HotkeyPlan
 		if (wantBody != null)
 		{
 			int slot = find(wantBody);
-			sevenItem = slot >= 0 ? ids[slot] : -1;
+			if (slot >= 0)
+			{
+				sevenItem = ids[slot];
+			}
+			else
+			{
+				// Mid-flick it's still on you as far as the game has confirmed: it'll be back in a moment
+				int confirmed = prediction.confirmedWorn(EquipmentInventorySlot.BODY);
+				String confirmedName = name(confirmed);
+				sevenItem = confirmedName != null && confirmedName.startsWith(wantBody) ? confirmed : -1;
+			}
 		}
 
 		// t
@@ -255,7 +265,7 @@ class HotkeyPlan
 
 	/**
 	 * 5's weapon, or if none of that set's weapons is in your inventory, the one it would have been, so the
-	 * reminder can show it crossed out.
+	 * reminder still shows which weapon 5 is for.
 	 */
 	private String orMissing(String found, String last)
 	{
@@ -269,10 +279,14 @@ class HotkeyPlan
 			&& !kind.equals(weapon);
 	}
 
-	/** Whether this item is in your inventory, or about to be (a swap off it is going through). */
-	boolean available(String kind)
+	/**
+	 * Whether pressing this hotkey ("5", "6", "t", "7") now would click nothing. Not while a swap is still
+	 * going through: what it needs may be what you just took off, which the game hasn't put back in your
+	 * inventory yet.
+	 */
+	boolean doesNothing(String key)
 	{
-		return has(kind) || comingBack(kind);
+		return slotsOf(key).isEmpty() && prediction.pendingSlots().isEmpty();
 	}
 
 	/** Marks 5's weapon: row 1 slot 2 if that's where it is, else wherever it is. */

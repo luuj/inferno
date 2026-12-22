@@ -82,7 +82,7 @@ public interface InfernoConfig extends Config
 		keyName = "hotkeyReminder",
 		name = "Hotkey reminder",
 		description = "In the Inferno, a box above the chat box with the icon of what the AHK's 5, 6, t and 7 hotkeys "
-			+ "switch you to (crossed out if it isn't in your inventory); each lights up when its click lands",
+			+ "switch you to (crossed out if pressing it now would click nothing); each lights up when its click lands",
 		position = 5,
 		section = countersSection
 	)

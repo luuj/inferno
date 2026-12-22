@@ -19,10 +19,11 @@ import net.runelite.client.ui.overlay.components.ComponentConstants;
 
 /**
  * Above the chat box, on the right, in one row: "5 [icon]   6 [icon]   t [icon]", the weapon each of the
- * Inferno AHK's hotkeys switches you to (see HotkeyPlan). In melee 6 isn't shown. When your chest piece doesn't
- * match your amulet (after flicking tank gear with 7), a flashing "7 [icon]" shows the chest piece 7 puts back. Each half is lightly tinted, and its key
- * coloured, with that item's marker colour in the inventory. An icon is crossed out when
- * that item isn't in your inventory to switch to. Hidden with any other weapon.
+ * Inferno AHK's hotkeys switches you to (see HotkeyPlan), each in its own spot (5, 6, t, 7); a key with nothing
+ * to switch to right now (e.g. 6 in melee) is a dimmed square. When your chest piece doesn't match your amulet
+ * (after flicking tank gear with 7), 7 flashes with the chest piece it puts back. Each is lightly tinted, and its
+ * key coloured, with that item's marker colour in the inventory. A key is crossed out when pressing it now would
+ * click nothing (not while a swap is still going through). Hidden with any other weapon.
  */
 class HotkeyReminderOverlay extends Overlay
 {
@@ -111,22 +112,22 @@ class HotkeyReminderOverlay extends Overlay
 
 		int x = PAD;
 		x = five != null
-			? pair(graphics, fm, x, "5", COLORS.get(five), icon(ICONS.get(five)), height, !plan.available(five), TINT_ALPHA, plan)
+			? pair(graphics, fm, x, "5", COLORS.get(five), icon(ICONS.get(five)), height, plan.doesNothing("5"), TINT_ALPHA, plan)
 			: empty(graphics, fm, x, "5", height, plan);
 		x += PAIR_GAP;
 		x = six != null
-			? pair(graphics, fm, x, "6", COLORS.get(six), icon(ICONS.get(six)), height, !plan.available(six), TINT_ALPHA, plan)
+			? pair(graphics, fm, x, "6", COLORS.get(six), icon(ICONS.get(six)), height, plan.doesNothing("6"), TINT_ALPHA, plan)
 			: empty(graphics, fm, x, "6", height, plan);
 		x += PAIR_GAP;
 		x = t != null
-			? pair(graphics, fm, x, "t", COLORS.get(t), icon(ICONS.get(t)), height, !plan.available(t), TINT_ALPHA, plan)
+			? pair(graphics, fm, x, "t", COLORS.get(t), icon(ICONS.get(t)), height, plan.doesNothing("t"), TINT_ALPHA, plan)
 			: empty(graphics, fm, x, "t", height, plan);
 		x += PAIR_GAP;
 		if (seven != 0)
 		{
 			// Flashes: the tint switches between strong and faint every FLASH_MS
 			boolean on = (System.currentTimeMillis() / FLASH_MS) % 2 == 0;
-			pair(graphics, fm, x, "7", SEVEN_COLOR, seven > 0 ? icon(seven) : null, height, seven < 0,
+			pair(graphics, fm, x, "7", SEVEN_COLOR, seven > 0 ? icon(seven) : null, height, plan.doesNothing("7"),
 				on ? FLASH_ALPHA : TINT_ALPHA, plan);
 		}
 		else
