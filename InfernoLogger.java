@@ -3,6 +3,7 @@ package net.runelite.client.plugins.inferno;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
@@ -15,14 +16,11 @@ import net.runelite.api.coords.WorldPoint;
 
 /**
  * Temporary logger: [IN t<tick>] lines in client.log, now only for the big blob (Jal-Ak): its spawns,
- * animations, line of sight drawn several ways each tick, counter and projectiles, plus your prayer.
+ * animations, counter and whether it can read your prayer each tick, and projectiles, plus your prayer.
  */
 @Slf4j
 class InfernoLogger
 {
-	private static final Set<String> NAMES = Set.of("jal-nib", "jal-mejrah", "jal-ak", "jal-akrek-mej", "jal-akrek-xil",
-		"jal-akrek-ket", "jal-imkot", "jal-xil", "jal-zek", "jaltok-jad", "yt-hurkot", "tzkal-zuk", "jal-mejjak",
-		"ancestral glyph");
 	private static final int BLOB_RANGE = 15;
 
 	private final Client client;
@@ -34,40 +32,21 @@ class InfernoLogger
 	private HeadIcon lastPrayer;
 
 	private final Map<NPC, String> blobReads;
+	private final BooleanSupplier inInferno;
 
-	InfernoLogger(Client client, Map<NPC, NpcInfo> npcInfos, Map<NPC, String> blobReads)
+	InfernoLogger(Client client, Map<NPC, NpcInfo> npcInfos, Map<NPC, String> blobReads, BooleanSupplier inInferno)
 	{
 		this.client = client;
 		this.npcInfos = npcInfos;
 		this.blobReads = blobReads;
+		this.inInferno = inInferno;
 	}
 
-	static boolean isInferno(NPC npc)
-	{
-		return npc.getName() != null && NAMES.contains(npc.getName().toLowerCase());
-	}
-
-	/** Still logged: the big blob only (to settle its line of sight). */
-	private static final Set<String> TRACKED = Set.of("jal-ak");
-
+	/** Only the big blob is logged. */
 	private static boolean tracked(NPC npc)
 	{
-		return npc.getName() != null && TRACKED.contains(npc.getName().toLowerCase());
+		return "Jal-Ak".equalsIgnoreCase(npc.getName());
 	}
-
-	/** The Inferno (region 9043), through the instance. */
-	boolean inInferno()
-	{
-		Player me = client.getLocalPlayer();
-		if (me == null || me.getLocalLocation() == null)
-		{
-			return false;
-		}
-		WorldPoint wp = WorldPoint.fromLocalInstance(client, me.getLocalLocation());
-		return wp != null && wp.getRegionID() == INFERNO_REGION;
-	}
-
-	private static final int INFERNO_REGION = 9043;
 
 	private int tick()
 	{
@@ -97,11 +76,6 @@ class InfernoLogger
 			log.info("[IN t{}] spawn {} ({}) idx {} {} me {}", tick(), npc.getName(), npc.getId(), npc.getIndex(), where(npc),
 				client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation());
 		}
-	}
-
-	void onCounterRemoved(NPC npc, String why)
-	{
-		// No longer logged
 	}
 
 	void onDespawn(NPC npc)
@@ -138,7 +112,7 @@ class InfernoLogger
 	/** Once per tick, after the counters update. */
 	void onTick()
 	{
-		if (!inInferno())
+		if (!inInferno.getAsBoolean())
 		{
 			return;
 		}
@@ -158,37 +132,21 @@ class InfernoLogger
 		WorldPoint mine = me.getWorldLocation();
 		for (NPC npc : wv.npcs())
 		{
-			if (npc == null || !isInferno(npc))
+			if (npc == null || !tracked(npc))
 			{
 				continue;
 			}
-			String name = npc.getName().toLowerCase();
-			String state;
-			if (name.equals("jal-ak"))
-			{
-				boolean los = NpcLineOfSight.canAttack(wv, npc, mine, BLOB_RANGE);
-				NpcInfo info = npcInfos.get(npc);
-				// Line of sight drawn five ways, to see which matches when blobs really attack: from you to its
-				// closest tile (what the plugin uses), from its closest tile to you, from any of its tiles, and
-				// from / to its south-west tile
-				state = "can-attack " + los + " los-from-blob " + NpcLineOfSight.hasLosFromNpc(wv, npc, mine)
-					+ " los-any-tile " + NpcLineOfSight.hasLosAnyTile(wv, npc, mine)
-					+ " los-from-sw " + NpcLineOfSight.hasLosFromSouthWest(wv, npc, mine)
-					+ " los-to-sw " + NpcLineOfSight.hasLosToSouthWest(wv, npc, mine)
-					+ " dist-sw " + npc.getWorldLocation().distanceTo2D(mine)
-					+ " dist " + npc.getWorldArea().distanceTo(mine) + " counter "
-					+ (info == null ? 0 : info.ticks) + (info != null && info.awaitingAttack ? " (from los)" : "")
-					+ " at " + npc.getWorldLocation() + " me " + mine
-					// Whether it's targeting you, and its idle/walk pose: to tell a blob walking to attack
-					// you from one just repositioning
-					+ " target " + (npc.getInteracting() == null ? null : npc.getInteracting() == me ? "me" : npc.getInteracting().getName())
-					+ " pose " + npc.getPoseAnimation()
-					+ " read " + blobReads.get(npc);
-			}
-			else
-			{
-				continue;
-			}
+			boolean los = NpcLineOfSight.canAttack(wv, npc, mine, BLOB_RANGE);
+			NpcInfo info = npcInfos.get(npc);
+			String state = "can-attack " + los
+				+ " dist " + npc.getWorldArea().distanceTo(mine) + " counter "
+				+ (info == null ? 0 : info.ticks) + (info != null && info.awaitingAttack ? " (from los)" : "")
+				+ " at " + npc.getWorldLocation() + " me " + mine
+				// Whether it's targeting you, and its idle/walk pose: to tell a blob walking to attack
+				// you from one just repositioning
+				+ " target " + (npc.getInteracting() == null ? null : npc.getInteracting() == me ? "me" : npc.getInteracting().getName())
+				+ " pose " + npc.getPoseAnimation()
+				+ " read " + blobReads.get(npc);
 			if (!state.equals(lastState.put(npc, state)))
 			{
 				log.info("[IN t{}] {} idx {} {}", tick(), npc.getName(), npc.getIndex(), state);
@@ -198,7 +156,7 @@ class InfernoLogger
 
 	void onProjectile(Projectile p)
 	{
-		if (!inInferno() || !seenProjectiles.add(p))
+		if (!inInferno.getAsBoolean() || !seenProjectiles.add(p))
 		{
 			return;
 		}
@@ -212,25 +170,5 @@ class InfernoLogger
 			src == null ? p.getSourcePoint() : src.getName() + (src instanceof NPC ? " idx " + ((NPC) src).getIndex() : ""),
 			dst == null ? p.getTargetPoint() : dst == client.getLocalPlayer() ? "me" : dst.getName(),
 			p.getRemainingCycles(), p.getRemainingCycles() / 30.0);
-	}
-
-	void onHitsplat(Actor actor, int amount, int type)
-	{
-		// No longer logged
-	}
-
-	/** Game messages, for the wave number ("Wave: 67"). */
-	void onGameMessage(String message)
-	{
-		// No longer logged
-	}
-
-	void onGraphicsObject(int id, WorldPoint at)
-	{
-		if (!inInferno())
-		{
-			return;
-		}
-		// No longer logged
 	}
 }

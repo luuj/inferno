@@ -61,7 +61,7 @@ class SetMarkerOverlay extends Overlay
 	public Dimension render(Graphics2D graphics)
 	{
 		HotkeyPlan plan = plugin.hotkeyPlan;
-		if (!config.hotkeyMarkers() || !plugin.hotkeysActive() || plan == null)
+		if (!config.hotkeyMarkers() || !plugin.inInferno() || plan == null)
 		{
 			return null;
 		}

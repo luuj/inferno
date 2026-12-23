@@ -105,19 +105,6 @@ public interface InfernoConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(
-		keyName = "hotkeyDebug",
-		name = "Debug: hotkeys anywhere",
-		description = "For testing: show the hotkey reminder and markers outside the Inferno too, so the AHK's "
-			+ "hotkeys work anywhere",
-		position = 7,
-		section = countersSection
-	)
-	default boolean hotkeyDebug()
-	{
-		return false;
-	}
-
 	@Alpha
 	@ConfigItem(
 		keyName = "magicColor",

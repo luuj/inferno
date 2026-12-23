@@ -35,41 +35,6 @@ final class NpcLineOfSight {
         return target.toWorldArea().hasLineOfSightTo(worldView, closest.toWorldArea());
     }
 
-    /** Temporary, for the logger: the same line drawn the other way, from the NPC's closest tile to the target. */
-    static boolean hasLosFromNpc(WorldView worldView, NPC npc, WorldPoint target) {
-        WorldArea npcArea = npc.getWorldArea();
-        if (target == null || npcArea == null || npcArea.getPlane() != target.getPlane()) {
-            return false;
-        }
-        if (npcArea.contains(target)) {
-            return true;
-        }
-        int closestX = clamp(target.getX(), npcArea.getX(), npcArea.getX() + npcArea.getWidth() - 1);
-        int closestY = clamp(target.getY(), npcArea.getY(), npcArea.getY() + npcArea.getHeight() - 1);
-        WorldPoint closest = new WorldPoint(closestX, closestY, npcArea.getPlane());
-        return closest.toWorldArea().hasLineOfSightTo(worldView, target.toWorldArea());
-    }
-
-    /** Temporary, for the logger: from the NPC's south-west tile to the target. */
-    static boolean hasLosFromSouthWest(WorldView worldView, NPC npc, WorldPoint target) {
-        WorldPoint sw = npc.getWorldLocation();
-        return target != null && sw != null && sw.getPlane() == target.getPlane()
-            && (sw.equals(target) || sw.toWorldArea().hasLineOfSightTo(worldView, target.toWorldArea()));
-    }
-
-    /** Temporary, for the logger: from the target to the NPC's south-west tile. */
-    static boolean hasLosToSouthWest(WorldView worldView, NPC npc, WorldPoint target) {
-        WorldPoint sw = npc.getWorldLocation();
-        return target != null && sw != null && sw.getPlane() == target.getPlane()
-            && (sw.equals(target) || target.toWorldArea().hasLineOfSightTo(worldView, sw.toWorldArea()));
-    }
-
-    /** Temporary, for the logger: RuneLite's check from the whole NPC (passes if any of its tiles can see). */
-    static boolean hasLosAnyTile(WorldView worldView, NPC npc, WorldPoint target) {
-        WorldArea npcArea = npc.getWorldArea();
-        return target != null && npcArea != null && npcArea.hasLineOfSightTo(worldView, target.toWorldArea());
-    }
-
     static boolean inRange(NPC npc, WorldPoint target, int range) {
         return inRange(npc.getWorldArea(), target, range);
     }

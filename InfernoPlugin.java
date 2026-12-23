@@ -194,6 +194,8 @@ public class InfernoPlugin extends Plugin
 	 * at Zuk while healing, at the ground around you once tagged. false = healing, true = tagged.
 	 */
 	final Map<NPC, Boolean> zukHealers = new HashMap<>();
+	/** Every healer around: a Jad's (Yt-HurKot) and Zuk's (Jal-MejJak), for the highlights. */
+	final java.util.Set<NPC> healers = new java.util.HashSet<>();
 	private static final int ZUK_HEALER_PROJECTILE = 660;
 
 	private int wave;
@@ -203,6 +205,9 @@ public class InfernoPlugin extends Plugin
 	private static final int WAVE_GAP_TICKS = 6;
 	/** After this wave the gap into Zuk is longer (22 ticks), so no timer. */
 	private static final int LAST_WAVE_BEFORE_ZUK = 68;
+
+	private static final int INFERNO_REGION = 9043;
+	private boolean inInferno;
 
 	private JalAkTracker jalAk;
 	private InfernoLogger logger;
@@ -217,7 +222,7 @@ public class InfernoPlugin extends Plugin
 	protected void startUp()
 	{
 		jalAk = new JalAkTracker(client, config, npcInfos);
-		logger = new InfernoLogger(client, npcInfos, jalAk.readCheck);
+		logger = new InfernoLogger(client, npcInfos, jalAk.readCheck, this::inInferno);
 		reset();
 		overlayManager.add(overlay);
 		overlayManager.add(waveTimerOverlay);
@@ -265,7 +270,7 @@ public class InfernoPlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		// Once a frame, so the markers and reminder always match what's on screen
-		if (hotkeyPlan != null && hotkeysActive() && (config.hotkeyMarkers() || config.hotkeyReminder()))
+		if (hotkeyPlan != null && inInferno() && (config.hotkeyMarkers() || config.hotkeyReminder()))
 		{
 			hotkeyPlan.update();
 		}
@@ -281,16 +286,22 @@ public class InfernoPlugin extends Plugin
 		}
 	}
 
-	/** Whether you're in the Inferno. */
+	/** Whether you're in the Inferno (worked out once a tick). */
 	boolean inInferno()
 	{
-		return logger != null && logger.inInferno();
+		return inInferno;
 	}
 
-	/** Whether the hotkey reminder and markers run: in the Inferno, or anywhere with the debug setting on. */
-	boolean hotkeysActive()
+	/** The Inferno (region 9043), through the instance. */
+	private boolean checkInInferno()
 	{
-		return inInferno() || config.hotkeyDebug();
+		Player me = client.getLocalPlayer();
+		if (me == null || me.getLocalLocation() == null)
+		{
+			return false;
+		}
+		WorldPoint wp = WorldPoint.fromLocalInstance(client, me.getLocalLocation());
+		return wp != null && wp.getRegionID() == INFERNO_REGION;
 	}
 
 	private void reset()
@@ -298,12 +309,14 @@ public class InfernoPlugin extends Plugin
 		npcInfos.clear();
 		meleerSpawns.clear();
 		zukHealers.clear();
+		healers.clear();
 		meleerDigs.clear();
 		meleerDigEarliest.clear();
 		meleerLastAttack.clear();
 		wave = 0;
 		zukEnraged = false;
 		nextWaveTick = -1;
+		inInferno = false;
 		jalAk.reset();
 	}
 
@@ -321,6 +334,7 @@ public class InfernoPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
+		inInferno = checkInInferno();
 		for (NpcInfo info : npcInfos.values())
 		{
 			info.ticks--;
@@ -341,7 +355,6 @@ public class InfernoPlugin extends Plugin
 			}
 			else if (info.ticks <= 0 || reallyDead(info.npc))
 			{
-				logger.onCounterRemoved(info.npc, info.ticks <= 0 ? "ran out" : "health 0");
 				it.remove();
 			}
 		}
@@ -472,6 +485,11 @@ public class InfernoPlugin extends Plugin
 		return npc.getHealthRatio() == 0;
 	}
 
+	private static boolean isHealer(NPC npc)
+	{
+		return "Yt-HurKot".equalsIgnoreCase(npc.getName()) || "Jal-MejJak".equalsIgnoreCase(npc.getName());
+	}
+
 	/** Ticks until the next wave spawns (7..1, 1 on the tick it spawns), or 0. */
 	int getNextWaveTicks()
 	{
@@ -534,6 +552,10 @@ public class InfernoPlugin extends Plugin
 			meleerDigs.put(event.getNpc(), client.getTickCount() + MELEER_FIRST_DIG);
 			meleerDigEarliest.remove(event.getNpc());
 		}
+		if (isHealer(event.getNpc()))
+		{
+			healers.add(event.getNpc());
+		}
 		logger.onSpawn(event.getNpc());
 	}
 
@@ -541,10 +563,8 @@ public class InfernoPlugin extends Plugin
 	public void onNpcDespawned(NpcDespawned event)
 	{
 		logger.onDespawn(event.getNpc());
-		if (npcInfos.remove(event.getNpc()) != null)
-		{
-			logger.onCounterRemoved(event.getNpc(), "despawned");
-		}
+		npcInfos.remove(event.getNpc());
+		healers.remove(event.getNpc());
 		meleerSpawns.remove(event.getNpc());
 		zukHealers.remove(event.getNpc());
 		meleerDigs.remove(event.getNpc());
@@ -576,20 +596,12 @@ public class InfernoPlugin extends Plugin
 	@Subscribe
 	public void onHitsplatApplied(net.runelite.api.events.HitsplatApplied event)
 	{
-		logger.onHitsplat(event.getActor(), event.getHitsplat().getAmount(), event.getHitsplat().getHitsplatType());
 		if (event.getActor() instanceof NPC && "Jal-MejJak".equalsIgnoreCase(event.getActor().getName())
 			&& event.getHitsplat().isMine())
 		{
 			// You hit it: it turns on you
 			zukHealers.put((NPC) event.getActor(), true);
 		}
-	}
-
-	@Subscribe
-	public void onGraphicsObjectCreated(net.runelite.api.events.GraphicsObjectCreated event)
-	{
-		net.runelite.api.GraphicsObject g = event.getGraphicsObject();
-		logger.onGraphicsObject(g.getId(), WorldPoint.fromLocal(client, g.getLocation()));
 	}
 
 	@Subscribe
@@ -600,7 +612,6 @@ public class InfernoPlugin extends Plugin
 			return;
 		}
 		String message = net.runelite.client.util.Text.removeTags(event.getMessage());
-		logger.onGameMessage(message);
 		java.util.regex.Matcher m = WAVE.matcher(message);
 		if (m.find())
 		{

@@ -31,7 +31,7 @@ class InfernoOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (config.healerHighlight())
+		if (config.healerHighlight() && !plugin.healers.isEmpty())
 		{
 			renderHealers(graphics);
 		}
@@ -108,16 +108,13 @@ class InfernoOverlay extends Overlay
 		{
 			return;
 		}
-		for (net.runelite.api.NPC npc : wv.npcs())
+		for (net.runelite.api.NPC npc : plugin.healers)
 		{
-			String healing = npc == null || InfernoPlugin.reallyDead(npc) ? null
-				: "Yt-HurKot".equalsIgnoreCase(npc.getName()) ? "JalTok-Jad"
-				: "Jal-MejJak".equalsIgnoreCase(npc.getName()) ? "TzKal-Zuk"
-				: null;
-			if (healing == null)
+			if (InfernoPlugin.reallyDead(npc))
 			{
 				continue;
 			}
+			String healing = "Yt-HurKot".equalsIgnoreCase(npc.getName()) ? "JalTok-Jad" : "TzKal-Zuk";
 			java.awt.Color c;
 			if (healing.equals("TzKal-Zuk"))
 			{

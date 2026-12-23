@@ -84,7 +84,7 @@ class HotkeyReminderOverlay extends Overlay
 	public Dimension render(Graphics2D graphics)
 	{
 		HotkeyPlan plan = plugin.hotkeyPlan;
-		if (!config.hotkeyReminder() || !plugin.hotkeysActive() || plan == null)
+		if (!config.hotkeyReminder() || !plugin.inInferno() || plan == null)
 		{
 			return null;
 		}
