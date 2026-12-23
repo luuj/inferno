@@ -17,9 +17,9 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 /**
  * For the Inferno AHK: a small square, with a black border, in a corner of each inventory slot a hotkey should
  * click (see HotkeyPlan). The corner says which hotkey: t top-left, 6 top-right, 5 bottom-left, 7 bottom-right
- * (only the top 2 rows and row 3 slots 1-2 are marked; the pink square sits just right of the last slot). The colour says
+ * (only the top 2 rows and row 3 slots 1-3 are marked; the pink square sits just right of the last slot). The colour says
  * which item: Ascension crossbows 00FFFF, chins and twisted buckler FFFFFF, dragon claws FF00FF, twisted bow
- * 00FF00, scythe FF0000, anything else (5's armour) blue 0000FF.
+ * 00FF00, scythe FF0000, Dinh's blazing bulwark FF8000, anything else (5's armour) blue 0000FF.
  * Also pink (FF0080) just right of the last slot (row 7, slot 4), level with its bottom-right marker spot,
  * whenever markers are being drawn (whatever is in that slot), so the
  * script knows the inventory is showing and the plugin is running.
@@ -33,7 +33,8 @@ class SetMarkerOverlay extends Overlay
 		HotkeyPlan.BUCKLER, new Color(0xFFFFFF),
 		HotkeyPlan.TBOW, new Color(0x00FF00),
 		HotkeyPlan.SCYTHE, new Color(0xFF0000),
-		HotkeyPlan.CLAWS, new Color(0xFF00FF));
+		HotkeyPlan.CLAWS, new Color(0xFF00FF),
+		HotkeyPlan.BULWARK, new Color(0xFF8000));
 	private static final Color OTHER = new Color(0x0000FF);
 	private static final Color ALIVE = new Color(0xFF0080);
 	// Size and inset (game pixels) in the slot's corner, and the black border around it

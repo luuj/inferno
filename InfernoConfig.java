@@ -66,11 +66,25 @@ public interface InfernoConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "monsterHp",
+		name = "Monster hp",
+		description = "A small hp over bats, big blobs, meleers, rangers, magers, Jads and Zuk, like "
+			+ "\"HP: 180/220 (82%)\", in green. Red within 5% above Zuk's Jad (480) and his enrage and healers (240), "
+			+ "and a Jad's healers (175), and at 45 or less for meleers, rangers and magers",
+		position = 4,
+		section = countersSection
+	)
+	default boolean monsterHp()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "waveTimer",
 		name = "Next wave timer",
 		description = "A box above the chat box counting the ticks from \"Wave completed!\" to the next wave "
 			+ "spawning (7 down to 1 on the spawn tick), except going into Zuk",
-		position = 4,
+		position = 5,
 		section = countersSection
 	)
 	default boolean waveTimer()
@@ -83,7 +97,7 @@ public interface InfernoConfig extends Config
 		name = "Hotkey reminder",
 		description = "In the Inferno, a box above the chat box with the icon of what the AHK's 5, 6, t and 7 hotkeys "
 			+ "switch you to (crossed out if pressing it now would click nothing); each lights up when its click lands",
-		position = 5,
+		position = 6,
 		section = countersSection
 	)
 	default boolean hotkeyReminder()
@@ -97,7 +111,7 @@ public interface InfernoConfig extends Config
 		description = "In the Inferno and the city outside it, small squares in the corners of the inventory slots the AHK's 5, 6, t and 7 "
 			+ "hotkeys should click (t top-left, 6 top-right, 5 bottom-left, 7 bottom-right; coloured by item), "
 			+ "which the script reads",
-		position = 6,
+		position = 7,
 		section = countersSection
 	)
 	default boolean hotkeyMarkers()

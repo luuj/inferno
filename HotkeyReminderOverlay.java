@@ -32,14 +32,16 @@ class HotkeyReminderOverlay extends Overlay
 		HotkeyPlan.ACB, ItemID.ASCENSION_CROSSBOWS,
 		HotkeyPlan.TBOW, ItemID.TWISTED_BOW,
 		HotkeyPlan.CLAWS, ItemID.DRAGON_CLAWS,
-		HotkeyPlan.SCYTHE, ItemID.SCYTHE_OF_VITUR_BL);  // Sanguine scythe of vitur
+		HotkeyPlan.SCYTHE, ItemID.SCYTHE_OF_VITUR_BL,  // Sanguine scythe of vitur
+		HotkeyPlan.BULWARK, ItemID.DINHS_BULWARK_ORNAMENT);  // Dinh's blazing bulwark
 	// Each item's marker colour
 	private static final Map<String, Color> COLORS = Map.of(
 		HotkeyPlan.ACB, new Color(0x00FFFF),
 		HotkeyPlan.CHINS, new Color(0xFFFFFF),
 		HotkeyPlan.TBOW, new Color(0x00FF00),
 		HotkeyPlan.SCYTHE, new Color(0xFF0000),
-		HotkeyPlan.CLAWS, new Color(0xFF00FF));
+		HotkeyPlan.CLAWS, new Color(0xFF00FF),
+		HotkeyPlan.BULWARK, new Color(0xFF8000));
 
 	private static final int PAD = 6;
 	// Between a key and its icon, and between the two pairs

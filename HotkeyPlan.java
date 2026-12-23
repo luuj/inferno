@@ -14,11 +14,11 @@ import net.runelite.client.game.ItemManager;
  * What the Inferno AHK's 5, 6 and t hotkeys should click right now, as inventory slots. Items can be anywhere
  * in the inventory. Goes by what you're wearing (counting clicks the game hasn't confirmed yet):
  * - t: the other weapon in your set. Ranged: chins or crossbows -> twisted bow, twisted bow -> crossbows.
- *   Melee: scythe -> dragon claws, claws -> scythe.
+ *   Melee: scythe -> dragon claws, claws -> scythe, Dinh's blazing bulwark -> scythe (claws if there's none).
  * - 6 (ranged only): chins -> crossbows; twisted bow or crossbows -> chins + twisted buckler.
  * - 5: switch set. Every piece of the other set in your inventory, and that set's weapon: the one in row 1
  *   slot 2, else the one you last used with it (twisted bow / scythe the first time), plus the buckler if
- *   that's the chins.
+ *   that's the chins. The bulwark only counts while it's in row 1 slot 2; no other hotkey switches to it.
  * - 7: flick tank gear. Masori body on: the torva platebody and platelegs; torva platebody on: the Masori body
  *   and chaps.
  * Which set you're in comes from your amulet: necklace of rupture = ranged, amulet of blood fury = melee
@@ -32,6 +32,7 @@ class HotkeyPlan
 	static final String CLAWS = "dragon claws";
 	static final String SCYTHE = "scythe of vitur";
 	static final String BUCKLER = "twisted buckler";
+	static final String BULWARK = "dinh's blazing bulwark";
 	// The chest pieces 7 flicks
 	static final String RANGED_BODY = "masori body";
 	static final String MELEE_BODY = "sanguine torva platebody";
@@ -44,9 +45,9 @@ class HotkeyPlan
 		"ferocious gloves", "infernal max cape", "amulet of blood fury"};
 
 	private static final int INVENTORY = 93;
-	// The hotkey items are only ever in the top 2 rows and the first 2 slots of row 3 (slots 0-9), and the
+	// The hotkey items are only ever in the top 2 rows and the first 3 slots of row 3 (slots 0-10), and the
 	// script only looks there
-	private static final int SLOTS = 10;
+	private static final int SLOTS = 11;
 	// Row 1 slot 2: where 5's weapon lives
 	private static final int SWAP_SLOT = 1;
 
@@ -142,7 +143,7 @@ class HotkeyPlan
 		{
 			lastRanged = weapon;
 		}
-		else if (isMelee(weapon))
+		else if (isMelee(weapon) && !weapon.equals(BULWARK))
 		{
 			lastMelee = weapon;
 		}
@@ -194,7 +195,7 @@ class HotkeyPlan
 			{
 				add(five, gear);
 			}
-			fiveWeapon = setWeapon(lastMelee, SCYTHE, CLAWS);
+			fiveWeapon = bulwarkInSwapSlot() ? BULWARK : setWeapon(lastMelee, SCYTHE, CLAWS);
 			fiveWeapon = orMissing(fiveWeapon, lastMelee);
 			addWeapon(five, fiveWeapon);
 		}
@@ -263,6 +264,13 @@ class HotkeyPlan
 		return null;
 	}
 
+	/** Whether the bulwark is in row 1 slot 2, or on its way there (a swap off it is going through). */
+	private boolean bulwarkInSwapSlot()
+	{
+		return BULWARK.equals(kindAt(SWAP_SLOT))
+			|| comingBack(BULWARK) && prediction.pendingSlots().contains(SWAP_SLOT);
+	}
+
 	/**
 	 * 5's weapon, or if none of that set's weapons is in your inventory, the one it would have been, so the
 	 * reminder still shows which weapon 5 is for.
@@ -323,6 +331,8 @@ class HotkeyPlan
 				return CLAWS;
 			case CLAWS:
 				return SCYTHE;
+			case BULWARK:
+				return has(CLAWS) && !has(SCYTHE) && !comingBack(SCYTHE) ? CLAWS : SCYTHE;
 			default:
 				return null;
 		}
@@ -436,14 +446,14 @@ class HotkeyPlan
 		return at == null ? Long.MAX_VALUE : System.currentTimeMillis() - at;
 	}
 
-	/** The hotkey item (TBOW, ACB, CHINS, BUCKLER, SCYTHE, CLAWS) in this inventory slot, or null. */
+	/** The hotkey item (TBOW, ACB, CHINS, BUCKLER, SCYTHE, CLAWS, BULWARK) in this inventory slot, or null. */
 	String kindAt(int slot)
 	{
 		if (slot < 0 || slot >= names.length || names[slot] == null)
 		{
 			return null;
 		}
-		for (String kind : new String[]{TBOW, ACB, CHINS, BUCKLER, CLAWS, SCYTHE})
+		for (String kind : new String[]{TBOW, ACB, CHINS, BUCKLER, CLAWS, SCYTHE, BULWARK})
 		{
 			if (matches(names[slot], kind))
 			{
@@ -483,7 +493,7 @@ class HotkeyPlan
 		{
 			return null;
 		}
-		for (String kind : new String[]{TBOW, ACB, CHINS, CLAWS, SCYTHE})
+		for (String kind : new String[]{TBOW, ACB, CHINS, CLAWS, SCYTHE, BULWARK})
 		{
 			if (matches(name, kind))
 			{
@@ -505,6 +515,6 @@ class HotkeyPlan
 
 	private static boolean isMelee(String kind)
 	{
-		return CLAWS.equals(kind) || SCYTHE.equals(kind);
+		return CLAWS.equals(kind) || SCYTHE.equals(kind) || BULWARK.equals(kind);
 	}
 }

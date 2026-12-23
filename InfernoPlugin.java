@@ -164,6 +164,9 @@ public class InfernoPlugin extends Plugin
 	private HotkeyReminderOverlay hotkeyReminderOverlay;
 
 	@Inject
+	private HpOverlay hpOverlay;
+
+	@Inject
 	private SetMarkerOverlay setMarkerOverlay;
 
 	@Inject
@@ -206,6 +209,11 @@ public class InfernoPlugin extends Plugin
 	/** After this wave the gap into Zuk is longer (22 ticks), so no timer. */
 	private static final int LAST_WAVE_BEFORE_ZUK = 68;
 
+	private static final int FIRST_MAGER_WAVE = 35;
+	private static final int LAST_MAGER_WAVE = 66;
+	/** The tick the current wave started. */
+	private int waveTick;
+
 	private static final int INFERNO_REGION = 9043;
 	/** Mor Ul Rek, the city around the Inferno's entrance and its bank. */
 	private static final java.util.Set<Integer> CITY_REGIONS = java.util.Set.of(9807, 9808, 10063, 10064);
@@ -229,6 +237,7 @@ public class InfernoPlugin extends Plugin
 		overlayManager.add(waveTimerOverlay);
 		overlayManager.add(hotkeyReminderOverlay);
 		overlayManager.add(setMarkerOverlay);
+		overlayManager.add(hpOverlay);
 		gearPrediction = new GearPrediction(client, itemManager);
 		hotkeyPlan = new HotkeyPlan(client, itemManager, gearPrediction);
 	}
@@ -241,6 +250,7 @@ public class InfernoPlugin extends Plugin
 		overlayManager.remove(waveTimerOverlay);
 		overlayManager.remove(hotkeyReminderOverlay);
 		overlayManager.remove(setMarkerOverlay);
+		overlayManager.remove(hpOverlay);
 		gearPrediction = null;
 		hotkeyPlan = null;
 	}
@@ -325,6 +335,7 @@ public class InfernoPlugin extends Plugin
 		nextWaveTick = -1;
 		region = -1;
 		jalAk.reset();
+		hpOverlay.reset();
 	}
 
 	@Subscribe
@@ -342,6 +353,7 @@ public class InfernoPlugin extends Plugin
 	public void onGameTick(GameTick event)
 	{
 		region = currentRegion();
+		hpOverlay.onGameTick();
 		for (NpcInfo info : npcInfos.values())
 		{
 			info.ticks--;
@@ -488,6 +500,16 @@ public class InfernoPlugin extends Plugin
 		return npc.getHealthRatio() == 0;
 	}
 
+	/**
+	 * Whether a monster spawning now was brought back by a mager. The wave's own monsters all spawn on the tick of its "Wave" message,
+	 * just after it (every one of 1000+ in the logs), so in the mager waves anything later is a revive. Not the last
+	 * waves: Zuk's sets come later too, at full hp.
+	 */
+	private boolean isRevived()
+	{
+		return wave >= FIRST_MAGER_WAVE && wave <= LAST_MAGER_WAVE && client.getTickCount() > waveTick;
+	}
+
 	private static boolean isHealer(NPC npc)
 	{
 		return "Yt-HurKot".equalsIgnoreCase(npc.getName()) || "Jal-MejJak".equalsIgnoreCase(npc.getName());
@@ -548,6 +570,7 @@ public class InfernoPlugin extends Plugin
 	public void onNpcSpawned(NpcSpawned event)
 	{
 		jalAk.onNpcSpawned(event.getNpc());
+		hpOverlay.onSpawn(event.getNpc(), isRevived());
 		if ("Jal-ImKot".equalsIgnoreCase(event.getNpc().getName()))
 		{
 			// Meleers spawn with their wave; the first dig is 50 ticks after
@@ -572,6 +595,7 @@ public class InfernoPlugin extends Plugin
 		meleerDigEarliest.remove(event.getNpc());
 		meleerLastAttack.remove(event.getNpc());
 		jalAk.onNpcDespawned(event.getNpc());
+		hpOverlay.onDespawn(event.getNpc());
 	}
 
 	@Subscribe
@@ -596,6 +620,11 @@ public class InfernoPlugin extends Plugin
 	@Subscribe
 	public void onHitsplatApplied(net.runelite.api.events.HitsplatApplied event)
 	{
+		if (event.getActor() instanceof NPC)
+		{
+			hpOverlay.onHitsplat((NPC) event.getActor(), event.getHitsplat().getHitsplatType(),
+				event.getHitsplat().getAmount());
+		}
 		if (event.getActor() instanceof NPC && "Jal-MejJak".equalsIgnoreCase(event.getActor().getName())
 			&& event.getHitsplat().isMine())
 		{
@@ -616,6 +645,7 @@ public class InfernoPlugin extends Plugin
 		if (m.find())
 		{
 			wave = Integer.parseInt(m.group(1));
+			waveTick = client.getTickCount();
 			zukEnraged = false;
 		}
 		else if (message.startsWith("Wave completed"))
