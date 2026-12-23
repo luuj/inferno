@@ -12,8 +12,6 @@ class NpcInfo
 	// What a flinch on the counter's last tick restarts it to (the NPC's attack cycle)
 	int attackTicks;
 	Color attackColor;
-	// Started from line of sight rather than a seen attack animation (blobs)
-	boolean awaitingAttack;
 	// When the count runs out it starts again from this (Jad's cooldown to his next hit), 0 = it ends
 	int cycle;
 

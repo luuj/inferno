@@ -94,7 +94,7 @@ public interface InfernoConfig extends Config
 	@ConfigItem(
 		keyName = "hotkeyMarkers",
 		name = "AHK hotkey markers",
-		description = "In the Inferno, small squares in the corners of the inventory slots the AHK's 5, 6, t and 7 "
+		description = "In the Inferno and the city outside it, small squares in the corners of the inventory slots the AHK's 5, 6, t and 7 "
 			+ "hotkeys should click (t top-left, 6 top-right, 5 bottom-left, 7 bottom-right; coloured by item), "
 			+ "which the script reads",
 		position = 6,

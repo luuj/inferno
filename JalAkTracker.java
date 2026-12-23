@@ -16,7 +16,7 @@ import net.runelite.api.coords.WorldPoint;
 /**
  * Inferno blob (Jal-Ak) handling for the tick counter. Moved here from [J] Boss Ticks.
  *
- * How a blob attacks (from the logs: 9 sets of runs, 379 blobs, ~1000 attacks):
+ * How a blob attacks (from the logs: every one of ~1900 attacks fits):
  * - It reads your prayer 3 ticks before it animates and attacks with the style you aren't praying.
  *   Earliest read: 3 ticks after its last attack, or the tick after it spawns. If it can't reach you
  *   then, it reads on the first later tick it can.
@@ -52,8 +52,6 @@ class JalAkTracker {
     private final Map<NPC, Integer> spawnTick = new HashMap<>();
     // Blobs with no counter can't read before this tick.
     private final Map<NPC, Integer> earliestRead = new HashMap<>();
-    // For the logger: whether each blob could read your prayer this tick, and why.
-    final Map<NPC, String> readCheck = new HashMap<>();
     private WorldPoint lastPlayerLocation;
     // Per-tick state, set in startTick().
     private Player localPlayer;
@@ -73,7 +71,6 @@ class JalAkTracker {
         justSpawned.clear();
         spawnTick.clear();
         earliestRead.clear();
-        readCheck.clear();
         lastPlayerLocation = null;
     }
 
@@ -123,7 +120,6 @@ class JalAkTracker {
         justSpawned.remove(npc);
         spawnTick.remove(npc);
         earliestRead.remove(npc);
-        readCheck.remove(npc);
     }
 
     private void updateReads(WorldView worldView) {
@@ -145,7 +141,6 @@ class JalAkTracker {
                 // animation. On to its next cycle
                 info.ticks = InfernoPlugin.JAL_AK_ATTACK_TICKS;
                 info.color = UNKNOWN_COLOR;
-                info.awaitingAttack = false;
                 continue;
             }
             if (info != null) {
@@ -186,7 +181,6 @@ class JalAkTracker {
         // The style is still unknown at that point, so keep the counter white.
         started.attackTicks = ATTACK_TICKS;
         started.attackColor = UNKNOWN_COLOR;
-        started.awaitingAttack = true;
         npcInfos.put(npc, started);
         earliestRead.remove(npc);
     }
@@ -198,13 +192,8 @@ class JalAkTracker {
     private boolean canRead(WorldView worldView, NPC npc) {
         WorldArea area = npc.getWorldArea();
         WorldPoint seenAt = lastPlayerLocation != null ? lastPlayerLocation : playerLocation;
-        boolean inRange = NpcLineOfSight.inRange(area, seenAt, RANGE);
-        boolean los = NpcLineOfSight.hasLos(worldView, area, seenAt);
-        boolean under = area.contains(seenAt);
-        boolean canRead = inRange && los && !under;
-        // Logged, to check the rule against more runs
-        readCheck.put(npc, canRead + " (range " + inRange + " " + area.distanceTo(seenAt)
-            + ", sight " + los + ")");
-        return canRead;
+        return NpcLineOfSight.inRange(area, seenAt, RANGE)
+            && NpcLineOfSight.hasLos(worldView, area, seenAt)
+            && !area.contains(seenAt);
     }
 }

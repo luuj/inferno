@@ -207,10 +207,12 @@ public class InfernoPlugin extends Plugin
 	private static final int LAST_WAVE_BEFORE_ZUK = 68;
 
 	private static final int INFERNO_REGION = 9043;
-	private boolean inInferno;
+	/** Mor Ul Rek, the city around the Inferno's entrance and its bank. */
+	private static final java.util.Set<Integer> CITY_REGIONS = java.util.Set.of(9807, 9808, 10063, 10064);
+	/** The map region you're in, or -1. */
+	private int region = -1;
 
 	private JalAkTracker jalAk;
-	private InfernoLogger logger;
 
 	@Provides
 	InfernoConfig provideConfig(ConfigManager configManager)
@@ -222,7 +224,6 @@ public class InfernoPlugin extends Plugin
 	protected void startUp()
 	{
 		jalAk = new JalAkTracker(client, config, npcInfos);
-		logger = new InfernoLogger(client, npcInfos, jalAk.readCheck, this::inInferno);
 		reset();
 		overlayManager.add(overlay);
 		overlayManager.add(waveTimerOverlay);
@@ -270,7 +271,7 @@ public class InfernoPlugin extends Plugin
 	public void onBeforeRender(BeforeRender event)
 	{
 		// Once a frame, so the markers and reminder always match what's on screen
-		if (hotkeyPlan != null && inInferno() && (config.hotkeyMarkers() || config.hotkeyReminder()))
+		if (hotkeyPlan != null && markersActive() && (config.hotkeyMarkers() || config.hotkeyReminder()))
 		{
 			hotkeyPlan.update();
 		}
@@ -289,19 +290,25 @@ public class InfernoPlugin extends Plugin
 	/** Whether you're in the Inferno (worked out once a tick). */
 	boolean inInferno()
 	{
-		return inInferno;
+		return region == INFERNO_REGION;
 	}
 
-	/** The Inferno (region 9043), through the instance. */
-	private boolean checkInInferno()
+	/** Whether the AHK's hotkey markers show: in the Inferno, or in the city outside it (to gear up at the bank). */
+	boolean markersActive()
+	{
+		return inInferno() || CITY_REGIONS.contains(region);
+	}
+
+	/** The map region you're in (through the instance, for the Inferno), or -1. */
+	private int currentRegion()
 	{
 		Player me = client.getLocalPlayer();
 		if (me == null || me.getLocalLocation() == null)
 		{
-			return false;
+			return -1;
 		}
 		WorldPoint wp = WorldPoint.fromLocalInstance(client, me.getLocalLocation());
-		return wp != null && wp.getRegionID() == INFERNO_REGION;
+		return wp == null ? -1 : wp.getRegionID();
 	}
 
 	private void reset()
@@ -316,7 +323,7 @@ public class InfernoPlugin extends Plugin
 		wave = 0;
 		zukEnraged = false;
 		nextWaveTick = -1;
-		inInferno = false;
+		region = -1;
 		jalAk.reset();
 	}
 
@@ -334,7 +341,7 @@ public class InfernoPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		inInferno = checkInInferno();
+		region = currentRegion();
 		for (NpcInfo info : npcInfos.values())
 		{
 			info.ticks--;
@@ -360,7 +367,6 @@ public class InfernoPlugin extends Plugin
 		}
 
 		jalAk.endTick();
-		logger.onTick();
 	}
 
 	@Subscribe
@@ -374,7 +380,6 @@ public class InfernoPlugin extends Plugin
 
 		NPC npc = (NPC) actor;
 		int animation = npc.getAnimation();
-		logger.onAnimation(npc, animation);
 		Flinch flinch = FLINCHES.get(animation);
 		if (flinch != null && flinch.name.equalsIgnoreCase(npc.getName()) && handleFlinch(npc, flinch))
 		{
@@ -423,7 +428,6 @@ public class InfernoPlugin extends Plugin
 		info.color = color;
 		info.attackTicks = ticks;
 		info.attackColor = color;
-		info.awaitingAttack = false;
 		info.cycle = "JalTok-Jad".equalsIgnoreCase(rule.name) && rule.style != Style.MELEE
 			? (wave == 68 ? JAD_WAVE_68_CYCLE : JAD_CYCLE) : 0;
 	}
@@ -444,7 +448,6 @@ public class InfernoPlugin extends Plugin
 			}
 			info.ticks = info.attackTicks;
 			info.color = info.attackColor;
-			info.awaitingAttack = false;
 			return true;
 		}
 
@@ -556,13 +559,11 @@ public class InfernoPlugin extends Plugin
 		{
 			healers.add(event.getNpc());
 		}
-		logger.onSpawn(event.getNpc());
 	}
 
 	@Subscribe
 	public void onNpcDespawned(NpcDespawned event)
 	{
-		logger.onDespawn(event.getNpc());
 		npcInfos.remove(event.getNpc());
 		healers.remove(event.getNpc());
 		meleerSpawns.remove(event.getNpc());
@@ -577,7 +578,6 @@ public class InfernoPlugin extends Plugin
 	public void onProjectileMoved(net.runelite.api.events.ProjectileMoved event)
 	{
 		net.runelite.api.Projectile p = event.getProjectile();
-		logger.onProjectile(p);
 		if (p.getId() == ZUK_HEALER_PROJECTILE && p.getSourcePoint() != null)
 		{
 			// Which healer: the one standing where it came from

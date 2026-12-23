@@ -23,7 +23,7 @@ import net.runelite.client.ui.overlay.OverlayPosition;
  * Also pink (FF0080) just right of the last slot (row 7, slot 4), level with its bottom-right marker spot,
  * whenever markers are being drawn (whatever is in that slot), so the
  * script knows the inventory is showing and the plugin is running.
- * Only in the Inferno, while the inventory is showing.
+ * Only in the Inferno and the city outside it, while the inventory is showing.
  */
 class SetMarkerOverlay extends Overlay
 {
@@ -61,7 +61,7 @@ class SetMarkerOverlay extends Overlay
 	public Dimension render(Graphics2D graphics)
 	{
 		HotkeyPlan plan = plugin.hotkeyPlan;
-		if (!config.hotkeyMarkers() || !plugin.inInferno() || plan == null)
+		if (!config.hotkeyMarkers() || !plugin.markersActive() || plan == null)
 		{
 			return null;
 		}
