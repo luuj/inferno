@@ -3,7 +3,6 @@ package net.runelite.client.plugins.inferno;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
-import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.List;
 import javax.inject.Inject;
@@ -17,12 +16,12 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 /**
  * For the Inferno AHK: a small square, with a black border, in a corner of each inventory slot a hotkey should
  * click (see HotkeyPlan). The corner says which hotkey: t top-left, 6 top-right, 5 bottom-left, 7 bottom-right
- * (only the top 2 rows and row 3 slots 1-3 are marked; the pink square sits just right of the last slot). The colour says
+ * (only the top 2 rows and row 3 slots 1-3 are marked). The colour says
  * which item: Ascension crossbows 00FFFF, chins and twisted buckler FFFFFF, dragon claws FF00FF, twisted bow
  * 00FF00, scythe FF0000, Dinh's blazing bulwark FF8000, anything else (5's armour) blue 0000FF.
- * Also pink (FF0080) just right of the last slot (row 7, slot 4), level with its bottom-right marker spot,
- * whenever markers are being drawn (whatever is in that slot), so the
- * script knows the inventory is showing and the plugin is running.
+ * An item of the swap just made that the game took no click for is lime 80FF00, in that hotkey's corner: the
+ * script clicks it again.
+ * The script finds the slots from [J] Tab Marker's green square, so that plugin has to be on too.
  * Only in the Inferno and the city outside it, while the inventory is showing.
  */
 class SetMarkerOverlay extends Overlay
@@ -36,13 +35,11 @@ class SetMarkerOverlay extends Overlay
 		HotkeyPlan.CLAWS, new Color(0xFF00FF),
 		HotkeyPlan.BULWARK, new Color(0xFF8000));
 	private static final Color OTHER = new Color(0x0000FF);
-	private static final Color ALIVE = new Color(0xFF0080);
+	private static final Color MISSED = new Color(0x80FF00);
 	// Size and inset (game pixels) in the slot's corner, and the black border around it
 	private static final int SIZE = 5;
 	private static final int INSET = 2;
 	private static final int BORDER = 1;
-	// The pink square's gap from the last slot's right edge
-	private static final int ALIVE_GAP = 4;
 
 	private final Client client;
 	private final InfernoPlugin plugin;
@@ -76,13 +73,15 @@ class SetMarkerOverlay extends Overlay
 		mark(graphics, items, plan, plan.six, true, false);
 		mark(graphics, items, plan, plan.five, false, true);
 		mark(graphics, items, plan, plan.seven, true, true);
-		// The "markers are on" square, just right of the last slot (row 7, slot 4) on the inventory's edge, so
-		// it shows whatever is in your inventory. Placed from any slot with an item in it (slots are 42x36
-		// apart): an empty slot has no position, and the inventory panel's own corner isn't slot 1's.
-		Point first = firstSlot(items);
-		if (first != null)
+		for (int slot : plan.missed)
 		{
-			draw(graphics, first.x + 3 * 42 + 36 + ALIVE_GAP, first.y + 6 * 36 + 32 - INSET - SIZE, ALIVE);
+			Rectangle b = bounds(items, slot);
+			if (b != null)
+			{
+				boolean right = plan.swapKey.equals("6") || plan.swapKey.equals("7");
+				boolean bottom = plan.swapKey.equals("5") || plan.swapKey.equals("7");
+				square(graphics, b, MISSED, right, bottom);
+			}
 		}
 		return null;
 	}
@@ -114,20 +113,6 @@ class SetMarkerOverlay extends Overlay
 		graphics.fillRect(x - BORDER, y - BORDER, SIZE + 2 * BORDER, SIZE + 2 * BORDER);
 		graphics.setColor(color);
 		graphics.fillRect(x, y, SIZE, SIZE);
-	}
-
-	/** Where slot 1's top-left corner is, worked out from the first slot with an item in it; null if none. */
-	private static Point firstSlot(Widget items)
-	{
-		for (int slot = 0; slot < 28; slot++)
-		{
-			Rectangle b = bounds(items, slot);
-			if (b != null && b.width > 0)
-			{
-				return new Point(b.x - (slot % 4) * 42, b.y - (slot / 4) * 36);
-			}
-		}
-		return null;
 	}
 
 	private static Rectangle bounds(Widget items, int slot)

@@ -68,8 +68,21 @@ class HotkeyPlan
 	// Results of the last update()
 	// When a click last landed on an item marked for each hotkey ("5", "6", "t", "7"), in ms
 	private final Map<String, Long> landed = new HashMap<>();
+
+	/** The hotkey of the last swap, and its items the game took no click for (e.g. it came too soon): click again. */
+	String swapKey;
+	final List<Integer> missed = new ArrayList<>();
+	// The last swap's items with no click taken yet (slot -> item), the last slot taken, and when
+	private final Map<Integer, Integer> notTaken = new HashMap<>();
+	private int lastTaken;
+	private long takenAt;
 	// A 5 swap's clicks all come within this long of each other
 	private static final long BURST_MS = 500;
+	// The last item of a swap counts as missed this long after the one before it went on: the script's clicks are at
+	// most 100 ms apart, and the game takes up to 60 to handle one
+	private static final long MISSED_MS = 170;
+	// Missed items stay marked this long
+	private static final long MISSED_FOR_MS = 1000;
 
 	final List<Integer> t = new ArrayList<>();
 	final List<Integer> six = new ArrayList<>();
@@ -109,6 +122,7 @@ class HotkeyPlan
 
 		java.util.Set<Integer> pending = prediction.pendingSlots();
 		ItemContainer inv = client.getItemContainer(INVENTORY);
+		updateMissed(inv);
 		if (inv != null)
 		{
 			Item[] items = inv.getItems();
@@ -382,6 +396,11 @@ class HotkeyPlan
 			return;
 		}
 		long now = System.currentTimeMillis();
+		if (notTaken.remove(slot) != null)
+		{
+			lastTaken = Math.max(lastTaken, slot);
+			takenAt = now;
+		}
 		boolean inFive = five.contains(slot), inSeven = seven.contains(slot);
 		String key = null;
 		if (t.contains(slot))
@@ -413,15 +432,47 @@ class HotkeyPlan
 		// half-swapped states in between (e.g. the new weapon with the old amulet) before the end result.
 		if (now - landed.getOrDefault(key, 0L) > BURST_MS)
 		{
+			swapKey = key;
+			notTaken.clear();
+			lastTaken = slot;
+			takenAt = now;
 			for (int s : slotsOf(key))
 			{
 				if (s != slot && ids[s] > 0)
 				{
+					notTaken.put(s, ids[s]);
 					prediction.predict(ids[s], s);
 				}
 			}
 		}
 		landed.put(key, now);
+	}
+
+	/**
+	 * The script clicks a swap's items in inventory order, so once a later one is taken, any before it was missed; the
+	 * last ones are after a while. Not if the item has left its slot.
+	 */
+	private void updateMissed(ItemContainer inv)
+	{
+		missed.clear();
+		long ago = System.currentTimeMillis() - takenAt;
+		if (ago > MISSED_FOR_MS || inv == null)
+		{
+			notTaken.clear();
+			return;
+		}
+		notTaken.entrySet().removeIf(e ->
+		{
+			Item item = inv.getItem(e.getKey());
+			return item == null || item.getId() != e.getValue();
+		});
+		for (int slot : notTaken.keySet())
+		{
+			if (slot < lastTaken || ago > MISSED_MS)
+			{
+				missed.add(slot);
+			}
+		}
 	}
 
 	private List<Integer> slotsOf(String key)
